@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Arcade Football Pong</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            background-color: #1b3d21; /* Verde clássico de estádio */
+            background-image: radial-gradient(circle, #244f2b 0%, #15301a 100%);
+            color: #fff;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none; 
+        }
+        h1 {
+            font-size: 2rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            margin-bottom: 15px;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.6);
+            text-transform: uppercase;
+        }
+        #canvasContainer {
+            position: relative;
+            width: 92%;
+            max-width: 700px;
+            aspect-ratio: 4 / 3;
+            background: #2e6f40; /* Gramado clássico */
+            border: 6px solid #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        /* Painel de Escolha de Times */
+        #selectionOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(14, 38, 20, 0.96);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+            padding: 20px;
+        }
+        #selectionOverlay.hidden {
+            display: none !important;
+        }
+        #selectionOverlay h2 {
+            font-size: 1.6rem;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-align: center;
+            border-bottom: 3px solid #4caf50;
+            padding-bottom: 8px;
+            width: 80%;
+            max-width: 300px;
+        }
+        .teams-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            width: 100%;
+            max-width: 450px;
+            max-height: 280px; /* Limita a altura para forçar a barra de rolagem */
+            overflow-y: auto; /* Habilita a rolagem vertical */
+            padding: 10px;
+            /* Suporte para rolagem suave no mobile */
+            -webkit-overflow-scrolling: touch; 
+            touch-action: pan-y;
+        }
+        /* Estilização da barra de rolagem para ficar visível e moderna */
+        .teams-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .teams-container::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+        .teams-container::-webkit-scrollbar-thumb {
+            background: #4caf50;
+            border-radius: 4px;
+        }
+        .team-btn {
+            background: #204b2a;
+            border: 2px solid #ffffff;
+            border-radius: 8px;
+            color: #fff;
+            padding: 12px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            min-height: 70px;
+            justify-content: center;
+        }
+        .team-btn:hover {
+            transform: translateY(-2px);
+            background: #2e6f40;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.4);
+        }
+        .team-btn:active {
+            transform: translateY(1px);
+        }
+        .color-preview {
+            display: flex;
+            width: 50px;
+            height: 15px;
+            border-radius: 3px;
+            overflow: hidden;
+            border: 1px solid #fff;
+        }
+        .instrucoes {
+            margin-top: 18px;
+            font-size: 0.85rem;
+            color: #b2c9b9;
+            text-align: center;
+            padding: 0 15px;
+            line-height: 1.4;
+            max-width: 450px;
+        }
+        .instrucoes span {
+            color: #ffffff;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Stadium Cup Pong</h1>
+    <div id="canvasContainer">
+        <!-- Painel de Seleção de Times (Gerado Dinamicamente pelo JS) -->
+        <div id="selectionOverlay">
+            <h2>Escolha seu Time</h2>
+            <div id="teamsContainer" class="teams-container"></div>
+        </div>
+        
+        <canvas id="pongCanvas" width="800" height="600"></canvas>
+    </div>
+    <div class="instrucoes">
+        <span>No celular:</span> Arraste o goleiro com o dedo.<br>
+        <span>No PC:</span> Mova o mouse ou use as setas do teclado (ou W/S).<br>
+
+        <span>V. 1.20.6</span>
+    </div>
+
+    <script>
+        // ==========================================
+        //  ADICIONE OU ALTERE OS TIMES AQUI EMBAIXO!
+        // ==========================================
+        const teams = {
+            BRA: { 
+                name: "BRASIL", 
+                flag: "🇧🇷", 
+                primary: "#e6c300", // Amarelo
+                secondary: "#009c3b" // Verde
+            },
+
+            ARG: { 
+                name: "ARGENTINA", 
+                flag: "🇦🇷", 
+                primary: "#75aadb", // Azul Celeste
+                secondary: "#ffffff" // Branco
+            },
+
+            FRA: { 
+                name: "FRANÇA", 
+                flag: "🇫🇷", 
+                primary: "#002395", // Azul Escuro
+                secondary: "#ffffff" // Branco
+            },
+
+            GER: { 
+                name: "ALEMANHA", 
+                flag: "🇩🇪", 
+                primary: "#ffffff", // Branco
+                secondary: "#111111" // Preto
+            },
+
+            ITA: { 
+                name: "ITÁLIA", 
+                flag: "🇮🇹", 
+                primary: "#004d99", // Azul Itália
+                secondary: "#ffffff" // Branco
+            },
+
+            POR: { 
+                name: "PORTUGAL", 
+                flag: "🇵🇹", 
+                primary: "#ff0000", // Vermelho
+                secondary: "#006600" // Verde Escuro
+            },
+
+            ESP: {
+                name: "ESPANHA",
+                flag: "🇪🇸",
+                primary: "#e31b23", // Vermelho
+                secondary: "#ffcc00" // Amarelo
+            },
+
+            ENG: {
+                name: "INGLATERRA",
+                flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+                primary: "#ffffff", // Branco
+                secondary: "#cf142b" // Vermelho
+            },
+
+            CAB: { 
+                name: "CABO VERDE", 
+                flag: "🇨🇻", 
+                primary: "#004d99", // Azul Itália
+                secondary: "#cf142b" // Branco
+            },
+        };
+        // ==========================================
+
+        const canvas = document.getElementById("pongCanvas");
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = 800;
+        canvas.height = 600;
+
+        // Configurações do Jogo
+        const paddleWidth = 16;
+        const paddleHeight = 110;
+        const ballRadius = 14; 
+        const maxBallSpeed = 19; 
+        let teamSelected = false; 
+        let gameStarted = false; 
+        let gameOver = false;    
+        let goalScoredText = ""; 
+        let goalTimer = 0;       
+
+        // Variáveis para guardar as informações dos times em jogo
+        let playerTeamInfo = null;
+        let enemyTeamInfo = null;
+
+        // Sistema de Recorde
+        let highScore = localStorage.getItem("pongHighScore") ? parseInt(localStorage.getItem("pongHighScore")) : 0;
+
+        // Goleiro do Jogador
+        const player = {
+            x: 25,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            primaryColor: "#ffffff",
+            secondaryColor: "#cccccc",
+            speed: 9
+        };
+
+        // Goleiro da IA
+        const computer = {
+            x: canvas.width - 25 - paddleWidth,
+            y: canvas.height / 2 - paddleHeight / 2,
+            width: paddleWidth,
+            height: paddleHeight,
+            score: 0,
+            primaryColor: "#ffffff",
+            secondaryColor: "#cccccc"
+        };
+
+        // Bola de Futebol
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: ballRadius,
+            speed: 0, 
+            velocityX: 0,
+            velocityY: 0,
+            color: "#ffffff",
+            rotation: 0
+        };
+
+        // --- SISTEMA DINÂMICO DE SELEÇÃO DE TIME ---
+        function generateTeamMenu() {
+            const container = document.getElementById("teamsContainer");
+            container.innerHTML = ""; // Limpa o menu anterior
+
+            Object.keys(teams).forEach(key => {
+                const team = teams[key];
+                
+                // Cria o botão do time dinamicamente
+                const button = document.createElement("button");
+                button.className = "team-btn";
+                button.onclick = () => selectTeam(key);
+                button.innerHTML = `
+                    <span>${team.flag} ${team.name}</span>
+                    <div class="color-preview">
+                        <div style="flex:1; background:${team.primary};"></div>
+                        <div style="flex:1; background:${team.secondary};"></div>
+                    </div>
+                `;
+                container.appendChild(button);
+            });
+        }
+
+        function selectTeam(teamKey) {
+            const chosenTeam = teams[teamKey];
+            playerTeamInfo = chosenTeam; // Armazena info do jogador
+            
+            // Configura o time do jogador
+            player.primaryColor = chosenTeam.primary;
+            player.secondaryColor = chosenTeam.secondary;
+
+            // Escolhe um adversário aleatório que NÃO seja o seu time
+            const enemyKeys = Object.keys(teams).filter(key => key !== teamKey);
+            const randomEnemyKey = enemyKeys[Math.floor(Math.random() * enemyKeys.length)];
+            const enemyTeam = teams[randomEnemyKey];
+            enemyTeamInfo = enemyTeam; // Armazena info do inimigo
+
+            // Configura o adversário
+            computer.primaryColor = enemyTeam.primary;
+            computer.secondaryColor = enemyTeam.secondary;
+
+            // Oculta o painel de seleção
+            document.getElementById("selectionOverlay").classList.add("hidden");
+            teamSelected = true;
+        }
+
+        // Inicializa o menu ao carregar a página
+        generateTeamMenu();
+
+        // --- CONTROLES ---
+        const keysPressed = {};
+
+        window.addEventListener("keydown", (e) => {
+            if (!teamSelected) return;
+            if (gameOver) {
+                restartGame();
+                return;
+            }
+            keysPressed[e.key] = true;
+            if (!gameStarted && ["ArrowUp", "ArrowDown", "w", "s", "W", "S"].includes(e.key)) {
+                startGame();
+            }
+        });
+
+        window.addEventListener("keyup", (e) => {
+            keysPressed[e.key] = false;
+        });
+
+        canvas.addEventListener("click", () => {
+            if (!teamSelected) return;
+            if (gameOver) {
+                restartGame();
+            }
+        });
+
+        function moverRaqueteComPonteiro(clientY) {
+            if (!teamSelected || gameOver || goalTimer > 0) return;
+            if (!gameStarted) startGame();
+            
+            const rect = canvas.getBoundingClientRect();
+            const relativeY = clientY - rect.top;
+            const canvasY = (relativeY / rect.height) * canvas.height;
+            
+            player.y = canvasY - player.height / 2;
+            limitarRaquete(player);
+        }
+
+        function limitarRaquete(raquete) {
+            if (raquete.y < 0) raquete.y = 0;
+            if (raquete.y + raquete.height > canvas.height) {
+                raquete.y = canvas.height - raquete.height;
+            }
+        }
+
+        // Eventos Touch adaptados para permitir scroll no menu de seleção
+        window.addEventListener("touchmove", (e) => {
+            if (!teamSelected) return; // Permite a rolagem padrão da página/lista se o menu estiver ativo
+            if (e.touches.length > 0) {
+                moverRaqueteComPonteiro(e.touches[0].clientY);
+                if (e.cancelable) e.preventDefault();
+            }
+        }, { passive: false });
+
+        window.addEventListener("touchstart", (e) => {
+            if (!teamSelected) return; 
+            if (gameOver) {
+                restartGame();
+                return;
+            }
+            if (e.touches.length > 0) {
+                moverRaqueteComPonteiro(e.touches[0].clientY);
+                if (e.cancelable) e.preventDefault();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener("mousemove", (e) => {
+            moverRaqueteComPonteiro(e.clientY);
+        });
+
+        // --- LÓGICA DO JOGO ---
+
+        function startGame() {
+            if (gameStarted || gameOver) return;
+            gameStarted = true;
+            resetBall();
+        }
+
+        function resetBall(direction = Math.random() > 0.5 ? 1 : -1) {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            if (gameStarted && !gameOver) {
+                ball.speed = 7;
+                ball.velocityX = direction * ball.speed;
+                ball.velocityY = (Math.random() - 0.5) * 6; 
+            } else {
+                ball.speed = 0;
+                ball.velocityX = 0;
+                ball.velocityY = 0;
+            }
+        }
+
+        function restartGame() {
+            player.score = 0;
+            computer.score = 0;
+            gameOver = false;
+            gameStarted = false;
+            goalTimer = 0;
+            playerTeamInfo = null;
+            enemyTeamInfo = null;
+            
+            // Reabre o menu de seleção de times
+            teamSelected = false;
+            document.getElementById("selectionOverlay").classList.remove("hidden");
+            
+            resetBall();
+        }
+
+        function collision(b, p) {
+            return b.x + b.radius > p.x && 
+                   b.x - b.radius < p.x + p.width && 
+                   b.y + b.radius > p.y && 
+                   b.y - b.radius < p.y + p.height;
+        }
+
+        // Desenha raquete clássica com listras horizontais estilo camisa de futebol
+        function drawPlayerPaddle(p) {
+            ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 4;
+
+            // Corpo Principal (Cor primária)
+            ctx.fillStyle = p.primaryColor;
+            ctx.beginPath();
+            if (ctx.roundRect) {
+                ctx.roundRect(p.x, p.y, p.width, p.height, 4);
+            } else {
+                ctx.rect(p.x, p.y, p.width, p.height);
+            }
+            ctx.fill();
+
+            // Desativa sombra para as listras internas
+            ctx.shadowColor = "transparent";
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+
+            // Listras horizontais do uniforme
+            ctx.fillStyle = p.secondaryColor;
+            const stripes = 4; // Número de listras horizontais
+            const stripeHeight = p.height / (stripes * 2 - 1);
+            for (let i = 0; i < stripes; i++) {
+                ctx.fillRect(p.x, p.y + (i * 2 * stripeHeight), p.width, stripeHeight);
+            }
+        }
+
+        // Desenha Bola de Futebol Clássica
+        function drawSoccerBall() {
+            ctx.save();
+            ctx.translate(ball.x, ball.y);
+            ctx.rotate(ball.rotation);
+
+            ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetY = 5;
+            
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowColor = "transparent";
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetY = 0;
+
+            ctx.fillStyle = "#111111";
+            ctx.strokeStyle = "#111111";
+            ctx.lineWidth = 1.5;
+
+            // Pentágono Central
+            ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+                let angle = (Math.PI * 2 / 5) * i - Math.PI / 2;
+                let x = Math.cos(angle) * (ball.radius * 0.35);
+                let y = Math.sin(angle) * (ball.radius * 0.35);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            for (let i = 0; i < 5; i++) {
+                let angle = (Math.PI * 2 / 5) * i - Math.PI / 2;
+                ctx.beginPath();
+                ctx.moveTo(Math.cos(angle) * (ball.radius * 0.35), Math.sin(angle) * (ball.radius * 0.35));
+                ctx.lineTo(Math.cos(angle) * ball.radius, Math.sin(angle) * ball.radius);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(Math.cos(angle) * ball.radius, Math.sin(angle) * ball.radius, ball.radius * 0.25, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.strokeStyle = "#cccccc";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(0, 0, ball.radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // Desenha Gramado Realista
+        function drawSoccerPitch() {
+            ctx.fillStyle = "#225e34";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = "#1c512c";
+            const stripCount = 10;
+            const stripWidth = canvas.width / stripCount;
+            for (let i = 0; i < stripCount; i += 2) {
+                ctx.fillRect(i * stripWidth, 0, stripWidth, canvas.height);
+            }
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+            ctx.lineWidth = 4;
+
+            ctx.strokeRect(0, 0, canvas.width, canvas.height);
+
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 85, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeRect(0, canvas.height / 2 - 160, 100, 320);
+            ctx.strokeRect(canvas.width - 100, canvas.height / 2 - 160, 100, 320);
+
+            ctx.strokeRect(0, canvas.height / 2 - 80, 35, 160);
+            ctx.strokeRect(canvas.width - 35, canvas.height / 2 - 80, 35, 160);
+        }
+
+        function update() {
+            if (!teamSelected || gameOver) return;
+
+            if (goalTimer > 0) {
+                goalTimer--;
+                if (goalTimer === 0) {
+                    resetBall(ball.x < canvas.width / 2 ? 1 : -1);
+                }
+                return;
+            }
+
+            if (keysPressed["ArrowUp"] || keysPressed["w"] || keysPressed["W"]) {
+                player.y -= player.speed;
+                limitarRaquete(player);
+            }
+            if (keysPressed["ArrowDown"] || keysPressed["s"] || keysPressed["S"]) {
+                player.y += player.speed;
+                limitarRaquete(player);
+            }
+
+            ball.x += ball.velocityX;
+            ball.y += ball.velocityY;
+
+            ball.rotation += (ball.velocityX * 0.015);
+
+            let computerTarget = ball.y - computer.height / 2;
+            computer.y += (computerTarget - computer.y) * 0.11; 
+            limitarRaquete(computer);
+
+            if (ball.y - ball.radius < 0) {
+                ball.y = ball.radius; 
+                ball.velocityY = -ball.velocityY;
+            } else if (ball.y + ball.radius > canvas.height) {
+                ball.y = canvas.height - ball.radius; 
+                ball.velocityY = -ball.velocityY;
+            }
+
+            let targetPaddle = (ball.x < canvas.width / 2) ? player : computer;
+
+            if (collision(ball, targetPaddle)) {
+                if (targetPaddle === player) {
+                    ball.x = player.x + player.width + ball.radius;
+                } else {
+                    ball.x = computer.x - ball.radius;
+                }
+
+                let collidePoint = (ball.y - (targetPaddle.y + targetPaddle.height / 2));
+                collidePoint = collidePoint / (targetPaddle.height / 2);
+
+                let angleRad = (Math.PI / 4) * collidePoint;
+                let direction = (ball.x < canvas.width / 2) ? 1 : -1;
+
+                ball.speed = Math.min(ball.speed + 0.8, maxBallSpeed);
+                ball.velocityX = direction * ball.speed * Math.cos(angleRad);
+                ball.velocityY = ball.speed * Math.sin(angleRad);
+            }
+
+            if (ball.x - ball.radius < 0) {
+                computer.score++;
+                goalScoredText = "GOOOOL";
+                goalTimer = 85; 
+                if (computer.score >= 10) { 
+                    gameOver = true;
+                }
+            } else if (ball.x + ball.radius > canvas.width) {
+                player.score++;
+                goalScoredText = "GOOOOL!";
+                goalTimer = 85;
+                if (player.score > highScore) {
+                    highScore = player.score;
+                    localStorage.setItem("pongHighScore", highScore);
+                }
+                if (player.score >= 10) {
+                    gameOver = true;
+                }
+            }
+        }
+
+        // --- RENDERIZAÇÃO ---
+        function render() {
+            drawSoccerPitch();
+
+            drawPlayerPaddle(player);
+            drawPlayerPaddle(computer);
+
+            if (teamSelected && !gameOver) {
+                drawSoccerBall();
+            }
+
+            // Placar estilo transmissão de TV
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+            ctx.fillRect(canvas.width / 2 - 120, 20, 240, 55);
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(canvas.width / 2 - 120, 20, 240, 55);
+
+            // Números do placar
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 32px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`${player.score}  -  ${computer.score}`, canvas.width / 2, 59);
+
+            // Substituição de "YOU" e "CPU" pelas bandeiras/nomes dinâmicos
+            if (teamSelected && playerTeamInfo && enemyTeamInfo) {
+                ctx.font = "22px sans-serif"; // Ajuste de tamanho para renderizar emojis bem definidos
+                ctx.fillText(playerTeamInfo.flag, canvas.width / 2 - 80, 53);
+                ctx.fillText(enemyTeamInfo.flag, canvas.width / 2 + 80, 53);
+            } else {
+                ctx.font = "bold 12px sans-serif";
+                ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+                ctx.fillText("YOU", canvas.width / 2 - 80, 53);
+                ctx.fillText("CPU", canvas.width / 2 + 80, 53);
+            }
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+            ctx.font = "bold 14px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(`MELHOR RECORD: ${highScore}`, canvas.width / 2, 105);
+
+            // Celebração de Gol
+            if (goalTimer > 0 && !gameOver) {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#ffcc00";
+                ctx.font = "italic 900 75px sans-serif";
+                ctx.textAlign = "center";
+                
+                ctx.strokeStyle = "#000";
+                ctx.lineWidth = 6;
+                ctx.strokeText(goalScoredText, canvas.width / 2, canvas.height / 2);
+                ctx.fillText(goalScoredText, canvas.width / 2, canvas.height / 2);
+            }
+
+            if (teamSelected && !gameStarted && !gameOver) {
+                ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+                ctx.font = "bold 20px sans-serif";
+                ctx.fillText("MOVA O GOLEIRO PARA DAR O CHUTE INICIAL", canvas.width / 2, canvas.height / 2 + 150);
+            }
+
+            // Fim de Jogo
+            if (gameOver) {
+                ctx.fillStyle = "rgba(10, 25, 14, 0.95)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const finalWinner = player.score >= 10 ? "PARABÉNS! CAMPEÃO DA COPA!" : "FIM DE JOGO! DERROTA.";
+                ctx.fillStyle = player.score >= 10 ? "#4caf50" : "#f44336";
+                ctx.font = "bold 48px sans-serif";
+                ctx.fillText(finalWinner, canvas.width / 2, canvas.height / 2 - 40);
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 22px sans-serif";
+                ctx.fillText(`Placar Final: ${player.score} a ${computer.score}`, canvas.width / 2, canvas.height / 2 + 20);
+                
+                ctx.fillStyle = "#ffcc00";
+                ctx.font = "bold 16px sans-serif";
+                ctx.fillText("CLIQUE PARA REESCOLHER SEU TIME E JOGAR NOVAMENTE", canvas.width / 2, canvas.height / 2 + 100);
+            }
+        }
+
+        function gameLoop() {
+            update();
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
